@@ -26,6 +26,10 @@ class ChatInput(BaseModel):
         return self
 
 
+class ChatRequest(ChatInput):
+    leo_mode: Literal["ask", "creative"] | None = None
+
+
 class HtmlInput(ChatInput):
     parent_artifact_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
@@ -34,7 +38,7 @@ def create_router(*, user_for_request, transport=None):
     router = APIRouter(prefix="/nar-agent", tags=["NarAgent"])
 
     @router.post("/chat")
-    async def chat(payload: ChatInput, request: Request):
+    async def chat(payload: ChatRequest, request: Request):
         if request.headers.get("x-naragent-action") != "chat":
             raise HTTPException(403, "缺少对话请求校验标识")
         user = await run_in_threadpool(user_for_request, request)
@@ -48,7 +52,7 @@ def create_router(*, user_for_request, transport=None):
             async with httpx.AsyncClient(timeout=135, transport=transport, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(base + "/v1/runs", headers={
                     "Authorization": f"Bearer {token}", "X-User-ID": str(user["id"]),
-                }, json=payload.model_dump())
+                }, json=payload.model_dump(exclude_none=True))
         except httpx.TimeoutException:
             raise HTTPException(504, "助手响应超时，请稍后重试") from None
         except httpx.HTTPError:

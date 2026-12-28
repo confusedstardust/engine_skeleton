@@ -142,3 +142,12 @@ def test_sse_gateway_does_not_open_stream_for_wrong_owner(monkeypatch):
     assert c.get(f"/nar-agent/html/{identifier}/events").status_code == 502
     assert client(monkeypatch, handler, auth_type="invite").get(
         f"/nar-agent/html/{identifier}/events").status_code == 401
+
+
+def test_leo_mode_is_allowlisted(monkeypatch):
+    def handler(request):
+        assert json.loads(request.content)["leo_mode"] == "ask"
+        return httpx.Response(200, json={"id": "1", "user_id": "verified-teacher", "output": "Hi"})
+    c = client(monkeypatch, handler)
+    for mode, status in [("ask", 200), ("story", 422)]:
+        assert c.post("/nar-agent/chat", headers=HEADERS, json={"prompt": "Hi", "leo_mode": mode}).status_code == status

@@ -142,3 +142,11 @@ Compose overlay 已为准备好的隔离执行部署打开该标志。
 测试：`uv run python -m pytest -q`，CI 在 Docker 环境设定 `NAR_TEST_DOCKER=1`
 以执行真实生成 HTML 的 Chromium 冒烟测试。生产上线前请另行配置计量、
 异步排队、存储保留策略、限流与真实端到端测试。
+
+## Little Lion 的 Leo 会话
+
+linchangWeb 的 /little-lion 通过同源 POST /api/little-lion/chat 转发至 NEXT_PUBLIC_WORKBENCH_URL 下的 /api/forge/nar-agent/chat。部署时先更新 NarAgent，再更新 Forge 和站点，确保站点请求携带 Forge 可识别的 SSO Cookie。沿用 NAR_AGENT_URL、NAR_AGENT_SERVICE_TOKEN 与模型配置。请求需 X-NarAgent-Action 为 chat。
+
+在原有 prompt 和 history 之外，leo_mode 可选 ask 或 creative。省略时沿用原教师助手。两个模式均使用 agents/leo.txt。ask 直接请求聊天模型，不绑定工具。creative 复用教学 Deep Agent、虚拟文件和教学技能，不调用持久化会话、作品生成或发布接口。历史由页面按模式保存在内存，最近最多十轮且请求总计不超过 36000 字符。刷新后清空。
+
+本地验证使用 tests/test_service.py、仓库根目录 tests/test_nar_agent_gateway.py 和浏览器模拟请求。部署后需用真实账号检查登录、双语追问、模式隔离、新对话及原工作台历史，并确认未登录返回 401。尚未验证线上模型。当前分支缺少 refactor 下的 nar-agent-architecture.md、lark-workflow.md 和 lark-document-map.csv，飞书同步待核对。

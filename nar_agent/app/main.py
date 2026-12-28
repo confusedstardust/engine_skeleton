@@ -14,7 +14,7 @@ from langchain_core.messages import HumanMessage, AIMessageChunk
 from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from pydantic import BaseModel, Field, model_validator
 
-from agents.teaching import build_agent, initial_state
+from agents.teaching import LEO_PROMPT, build_agent, chat_model, initial_state
 from app.config import Settings
 from app.artifacts import ArtifactStore
 from app.progress_events import enter_phase, close_phase, public_elapsed_ms
@@ -63,6 +63,10 @@ class RunInput(BaseModel):
         if sum(len(m.content) for m in self.history) + len(self.prompt) > 36000:
             raise ValueError("Conversation too long")
         return self
+
+
+class ChatRunInput(RunInput):
+    leo_mode: Literal["ask", "creative"] | None = None
 
 
 class IntentInput(RunInput):
@@ -551,7 +555,7 @@ def create_app(settings: Settings | None = None, *, agent_factory=build_agent, a
                                           "X-Content-Type-Options": "nosniff"})
 
     @app.post("/v1/runs")
-    async def run(payload: RunInput, user_id: str = Depends(principal)):
+    async def run(payload: ChatRunInput, user_id: str = Depends(principal)):
         if not settings.ready:
             raise HTTPException(503, "Model API key is not configured")
         if app.state.active_runs >= settings.max_concurrent_runs:
@@ -568,16 +572,21 @@ def create_app(settings: Settings | None = None, *, agent_factory=build_agent, a
         callbacks = [usage, meter] if meter else [usage]
         try:
             async with asyncio.timeout(settings.timeout_seconds):
-                agent = agent_factory(settings)
-                result = await agent.ainvoke(
-                    initial_state(payload.prompt, [m.model_dump() for m in payload.history]),
-                    config={
-                        "callbacks": callbacks,
-                        "recursion_limit": settings.recursion_limit,
-                        "metadata": {"nar_run_id": run_id, "owner_user_id": user_id},
-                    },
-                )
-            message = result["messages"][-1]
+                config = {
+                    "callbacks": callbacks,
+                    "recursion_limit": settings.recursion_limit,
+                    "metadata": {"nar_run_id": run_id, "owner_user_id": user_id},
+                }
+                history = [m.model_dump() for m in payload.history]
+                if payload.leo_mode == "ask":
+                    message = await chat_model(settings).ainvoke([
+                        {"role": "system", "content": LEO_PROMPT},
+                        *history, {"role": "user", "content": payload.prompt},
+                    ], config=config)
+                else:
+                    agent = agent_factory(settings, leo=True) if payload.leo_mode else agent_factory(settings)
+                    result = await agent.ainvoke(initial_state(payload.prompt, history), config=config)
+                    message = result["messages"][-1]
             content = message.content
             output = content if isinstance(content, str) else "\n".join(
                 block.get("text", "") for block in content if isinstance(block, dict)
