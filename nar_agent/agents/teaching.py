@@ -40,8 +40,11 @@ multiple 仅在确实允许用户同时选择多项时设为 true；allowCustom 
 """
 
 
-def build_agent(settings: Settings, *, model: Any = None):
-    model = model if model is not None else ChatOpenAI(
+LEO_PROMPT = Path(__file__).with_name("leo.txt").read_text(encoding="utf-8")
+
+
+def chat_model(settings: Settings):
+    return ChatOpenAI(
         model=settings.model,
         api_key=settings.api_key.get_secret_value(),
         base_url=settings.base_url,
@@ -50,6 +53,10 @@ def build_agent(settings: Settings, *, model: Any = None):
         max_retries=0,  # Keep one visible call equal to one provider attempt.
         stream_usage=True,
     )
+
+
+def build_agent(settings: Settings, *, model: Any = None, leo: bool = False):
+    model = model if model is not None else chat_model(settings)
     # This standalone process has a single provider configuration. No delegation.
     register_harness_profile(
         settings.model,
@@ -59,7 +66,11 @@ def build_agent(settings: Settings, *, model: Any = None):
         model=model,
         backend=StateBackend(),
         skills=["/skills/"],
-        system_prompt=(
+        system_prompt=(LEO_PROMPT + """
+Creative mode. Help the learner develop their idea. Use the teaching-plan skill
+when relevant. Only temporary virtual files are available. Do not claim to have
+published, saved or run an artifact. Reply directly in conversational text.
+""") if leo else (
             "你是 NarAgent，面向教师的教学助手。使用 teaching-plan skill 制作教学演示方案。"
             "当前只有请求内虚拟文件工具，没有 shell、浏览器、联网或真实文件保存能力。"
             "不得声称已经执行代码、生成可用动画、截图验证或保存作品。"

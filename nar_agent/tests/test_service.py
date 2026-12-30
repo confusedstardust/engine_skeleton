@@ -148,3 +148,27 @@ def test_real_deepagents_stream_path_emits_public_model_text():
     assert "event: done" in response.text
     assert "event: delta" in response.text
     assert "教学方案已准备" in response.text
+
+
+def test_leo_ask_and_creative(monkeypatch):
+    from agents.teaching import LEO_PROMPT
+    from unittest.mock import AsyncMock
+
+    model = AsyncMock()
+    model.ainvoke.return_value = AIMessage(content="Hi!")
+    monkeypatch.setattr("app.main.chat_model", lambda config: model)
+    calls = []
+
+    def creative(config, *, leo):
+        calls.append(leo)
+        return build_agent(config, leo=leo, model=ToolModel(messages=iter([AIMessage(content="A story")])))
+
+    client = TestClient(create_app(settings(), agent_factory=creative))
+    payload = {"prompt": "Hello", "leo_mode": "ask"}
+    assert client.post("/v1/runs", headers=HEADERS, json=payload).json()["output"] == "Hi!"
+    assert model.ainvoke.await_args.args[0][0] == {"role": "system", "content": LEO_PROMPT}
+    assert not calls
+    payload["leo_mode"] = "creative"
+    assert client.post("/v1/runs", headers=HEADERS, json=payload).json()["output"] == "A story"
+    assert calls == [True]
+    model.ainvoke.assert_awaited_once()
