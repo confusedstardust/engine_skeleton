@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 
 COPY forge_frontend_next/package.json forge_frontend_next/package-lock.json ./
@@ -8,7 +8,7 @@ COPY forge_frontend_next/vendor ./vendor
 RUN npm ci --no-audit --no-fund
 
 
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 
 ARG FORGE_BACKEND_URL=http://backend:8010
@@ -23,7 +23,7 @@ COPY nar_agent/gesture ./gesture-input
 RUN npm run build
 
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
@@ -32,15 +32,10 @@ ENV NODE_ENV=production \
     FORGE_BACKEND_URL=http://backend:8010 \
     NEXT_PUBLIC_BASE_PATH=/narrativeos
 
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/package-lock.json ./package-lock.json
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/next.config.mjs ./next.config.mjs
-COPY --from=builder /app/tsconfig.json ./tsconfig.json
-COPY --from=builder /app/app ./app
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 
+USER node
 EXPOSE 3001
-
-CMD ["npx", "next", "start", "--hostname", "0.0.0.0", "--port", "3001"]
+CMD ["node", "server.js"]

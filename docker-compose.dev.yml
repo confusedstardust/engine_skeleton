@@ -38,7 +38,13 @@ services:
     depends_on:
       - backend
     ports:
-      - "${FRONTEND_PORT:-3001}:3001"
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /app/.next/cache:rw,noexec,nosuid,nodev,size=128m,uid=1000,gid=1000
     networks:
       - narrativeos_development
 
